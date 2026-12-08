@@ -33,7 +33,6 @@ function render(){
   if($('cv')&&!raf){raf=1;anim()}
 }
 
-/* ---------- US01 + US03: списък и детайли на турнири ---------- */
 function vTour(){
   if(ui.tid)return vDetail(db.t.find(t=>t.id===ui.tid));
   if(!db.t.length)return '<div class="card">Още няма турнири. Организаторите могат да създадат първия от „Нов турнир“.</div>';
@@ -92,7 +91,6 @@ function vDetail(t){
 const evCard=e=>`<p><b>${esc(un(e.uid))}</b> – ${e.st==='requested'?'<span class="tag wr">чакаме отговор</span>':`<span class="tag ok">изпратено</span> ${esc(e.file)}`}
  ${e.img?`<br><img class="pv" src="${e.img}" alt="Доказателство">`:''}</p>`;
 
-/* ---------- US06: доклади (организатор) ---------- */
 function vReports(){
   const mine=db.reports.filter(r=>(db.t.find(t=>t.id===r.tid)||{}).owner===db.me),
   L={new:['Нов','wr'],action:['Предприети мерки','ok'],dismissed:['Отхвърлен','bad']};
@@ -102,7 +100,6 @@ function vReports(){
   :'<div class="card">Няма доклади за твоите турнири.</div>');
 }
 
-/* ---------- US04: доказателства (участник) ---------- */
 function vEvid(){
   const mine=db.ev.filter(e=>e.uid===db.me);
   return `<h1>Доказателства</h1><p class="mu">Организаторът може да поиска проверка при съмнение. Тук качваш снимка/видео или споделяш екрана си.</p>`+
@@ -115,7 +112,6 @@ function vEvid(){
     :evCard(e))+'</div>'}).join(''):'<div class="card sec">Няма заявки за доказателства.</div>');
 }
 
-/* ---------- US05: модерация (администратор) ---------- */
 function vMod(){
   return `<h1>Модерация</h1><div class="card"><h3>Профили</h3><table><tr><th>Име</th><th>Роля</th><th>Статус</th><th></th></tr>${db.users.filter(u=>u.role!=='admin').map(u=>`<tr>
   <td>${esc(u.name)}</td><td>${ROLE[u.role]}</td><td>${u.banned?'<span class="tag bad">Блокиран</span>':'<span class="tag ok">Активен</span>'}</td>
@@ -124,7 +120,6 @@ function vMod(){
   ${db.ev.filter(e=>e.st==='submitted').map(e=>`<p>Доказателство от ${esc(un(e.uid))}: ${esc(e.file)} <button class="btn g s" data-a="delev" data-x="${e.id}">Премахни</button></p>`).join('')}</div>`;
 }
 
-/* ---------- US08: стриймове (зрител) ---------- */
 function vStreams(){
   if(ui.sid){
     const s=STREAMS.find(x=>x.id===ui.sid),ch=db.chat[s.id]||[];
@@ -149,7 +144,6 @@ function anim(){
   requestAnimationFrame(anim);
 }
 
-/* ---------- събития ---------- */
 const tById=id=>db.t.find(t=>t.id===id);
 const A={
  tab:x=>{ui.tab=x;ui.tid=null;ui.sid=null},
