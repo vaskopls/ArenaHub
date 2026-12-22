@@ -6,4 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The current app serves static files; the API requires a missing EF Core context. -->
+    <Compile Remove="ArenaApi.cs" />
+  </ItemGroup>
+
 </Project>
