@@ -1,4 +1,4 @@
-const K='arenahub-v1',SESSION='arenahub-session-v1',GAMES=['CS2','League of Legends','Valorant','Dota 2','Rocket League','FC 26'],
+const K='arenahub-v1',SESSION='arenahub-session-v2',GAMES=['CS2','League of Legends','Valorant','Dota 2','Rocket League','FC 26'],
 FORMATS=['Единични елиминации','Двойни елиминации','Всеки срещу всеки','Групи + плейофи'],
 ROLE={org:'Организатор',player:'Участник',admin:'Администратор',viewer:'Зрител'},
 SIGNUP_ROLES=['org','player','viewer'],
@@ -18,7 +18,15 @@ const $=id=>document.getElementById(id),
 esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
 me=()=>db.users.find(u=>u.id===db.me),un=id=>(db.users.find(u=>u.id===id)||{name:'?'}).name,
 nid=p=>p+Math.random().toString(36).slice(2,8);
-let ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login'},shareStream=null,raf=0;
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+async function hashPassword(password,saltHex){
+  if(!globalThis.crypto||!globalThis.crypto.subtle)throw new Error('Web Crypto is unavailable');
+  const salt=saltHex?Uint8Array.from(saltHex.match(/.{2}/g),b=>parseInt(b,16)):crypto.getRandomValues(new Uint8Array(16));
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},key,256);
+  return {salt:saltHex||hex(salt),hash:hex(new Uint8Array(bits))};
+}
+let ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login',loginName:''},shareStream=null,raf=0;
 
 const tabsFor=r=>[['tour','Турнири'],['streams','Стриймове'],
  ...(r==='org'?[['new','Нов турнир'],['reports','Доклади']]:[]),
@@ -35,7 +43,7 @@ function render(){
   }
   const m=me();
   $('nav').hidden=false;
-  $('account').innerHTML=`<span class="mu">Демо профил:</span><select id="me" aria-label="Демо профил">${db.users.map(u=>`<option value="${u.id}" ${u.id===m.id?'selected':''}>${esc(u.name)} – ${ROLE[u.role]}${u.banned?' (блокиран)':''}</option>`).join('')}</select><button class="btn g s" data-a="logout">Изход</button>`;
+  $('account').innerHTML=`<span class="mu">${esc(m.name)} · ${ROLE[m.role]}</span><button class="btn g s" data-a="logout">Изход</button>`;
   if(!tabsFor(m.role).some(t=>t[0]===ui.tab))ui.tab='tour';
   $('nav').innerHTML=tabsFor(m.role).map(([k,l])=>`<button data-a="tab" data-x="${k}" class="${ui.tab===k&&!ui.tid?'on':''}">${l}</button>`).join('');
   const v={tour:vTour,streams:vStreams,new:vNew,reports:vReports,evid:vEvid,mod:vMod}[ui.tab]();
@@ -46,13 +54,14 @@ function render(){
 }
 
 function vAuth(){
-  const demoUsers=db.users.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} – ${ROLE[u.role]}</option>`).join('');
   const form=ui.authMode==='login'
-    ?`<h2 id="auth-title">Влез в ArenaHub</h2><p class="mu">Продължи с един от наличните демо профили.</p>
-      <form data-f="login"><label for="auth-user">Демо профил</label><select id="auth-user" name="user" required>${demoUsers}</select>
-      <button class="btn">Продължи</button></form>`
-    :`<h2 id="auth-title">Създай демо профил</h2><p class="mu">Избери име и роля, за да разгледаш ArenaHub.</p>
-      <form data-f="signup"><label for="auth-name">Име</label><input id="auth-name" name="name" maxlength="40" autocomplete="name" required>
+    ?`<h2 id="auth-title">Влез в ArenaHub</h2><p class="mu">Въведи името и паролата на профила си.</p>
+      <form data-f="login"><label for="auth-name">Име</label><input id="auth-name" name="name" maxlength="40" autocomplete="username" value="${esc(ui.loginName)}" required>
+      <label for="auth-password">Парола</label><input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+      <button class="btn">Вход</button></form>`
+    :`<h2 id="auth-title">Създай профил</h2><p class="mu">Регистрирай име и парола, след което влез в профила.</p>
+      <form data-f="signup"><label for="auth-name">Име</label><input id="auth-name" name="name" maxlength="40" autocomplete="username" required>
+      <label for="auth-password">Парола (поне 8 знака)</label><input id="auth-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
       <label for="auth-role">Роля</label><select id="auth-role" name="role" required>${SIGNUP_ROLES.map(r=>`<option value="${r}">${ROLE[r]}</option>`).join('')}</select>
       <button class="btn">Създай профил</button></form>`;
   return `<section class="auth-layout"><div class="auth-intro"><span class="auth-mark">ArenaHub · Турнири и общност</span>
@@ -60,7 +69,7 @@ function vAuth(){
     <div class="card auth-card"><div class="auth-tabs" role="tablist" aria-label="Избор на достъп">
     <button type="button" role="tab" aria-selected="${ui.authMode==='login'}" class="${ui.authMode==='login'?'on':''}" data-a="authmode" data-x="login">Вход</button>
     <button type="button" role="tab" aria-selected="${ui.authMode==='signup'}" class="${ui.authMode==='signup'?'on':''}" data-a="authmode" data-x="signup">Регистрация</button></div>
-    ${form}<p class="auth-disclaimer">Демонстрационен режим: профилите се пазят само в този браузър. Няма пароли, сървърна регистрация или истинска автентикация.</p></div></section>`;
+    ${form}<p class="auth-disclaimer">Демонстрационен режим: профилите и хешираните пароли се пазят само в този браузър. Няма сървърна автентикация; не използвай парола, която ползваш другаде.</p></div></section>`;
 }
 
 function vTour(){
@@ -177,7 +186,7 @@ function anim(){
 const tById=id=>db.t.find(t=>t.id===id);
 const A={
  tab:x=>{ui.tab=x;ui.tid=null;ui.sid=null},
- authmode:x=>{ui.authMode=x;ui.note=''},
+ authmode:x=>{ui.authMode=x;ui.note='';if(x==='signup')ui.loginName=''},
  logout:()=>{sessionId=null;localStorage.removeItem(SESSION);ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login'}},
  open:x=>{ui.tid=x},back:()=>{ui.tid=null},
  watch:x=>{ui.sid=x},unwatch:()=>{ui.sid=null},
@@ -203,19 +212,46 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;
   Promise.resolve(A[b.dataset.a](b.dataset.x,b.dataset.y)).then(()=>{save();render()})});
-document.addEventListener('change',e=>{if(e.target.id!=='me')return;db.me=e.target.value;sessionId=e.target.value;localStorage.setItem(SESSION,sessionId);ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login'};save();render()});
 document.addEventListener('change',e=>{const id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
   const ev=db.ev.find(x=>x.id===id),done=img=>{ev.st='submitted';ev.file=f.name;if(img)ev.img=img;ui.note='Доказателството е изпратено.';save();render()};
   if(f.type.startsWith('image/')&&f.size<300000){const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(f)}else done()});
-document.addEventListener('submit',e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();
-  const d=Object.fromEntries(new FormData(e.target)),x=e.target.dataset.x,m=me();
-  if(f==='login'){const user=db.users.find(u=>u.id===d.user);
-    if(!user)return ui.note='Избери валиден демо профил.';
-    sessionId=user.id;db.me=user.id;localStorage.setItem(SESSION,sessionId)}
-  if(f==='signup'){const name=String(d.name||'').trim(),role=String(d.role||'');
-    if(!name||!SIGNUP_ROLES.includes(role)){ui.note='Въведи име и избери валидна роля.';render();return}
-    const user={id:nid('u'),name,role};db.users.push(user);db.me=user.id;
-    sessionId=user.id;localStorage.setItem(SESSION,sessionId)}
+document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  if(f==='login'||f==='signup'){
+    const name=String(d.name||'').trim(),password=String(d.password||''),normalizedName=name.toLocaleLowerCase();
+    if(!name||password.length<8||password.length>128){
+      ui.note='Въведи име и парола с дължина от 8 до 128 знака.';render();return;
+    }
+    if(f==='signup'){
+      const role=String(d.role||'');
+      if(!SIGNUP_ROLES.includes(role)){ui.note='Избери валидна роля.';render();return}
+      if(db.users.some(u=>u.name.trim().toLocaleLowerCase()===normalizedName)){
+        ui.note='Това име вече е заето.';render();return;
+      }
+      try{
+        const credentials=await hashPassword(password);
+        db.users.push({id:nid('u'),name,role,passwordSalt:credentials.salt,passwordHash:credentials.hash});
+      }catch(error){
+        ui.note='Браузърът не може да обработи паролата. Отвори сайта през localhost или HTTPS и опитай отново.';
+        render();return;
+      }
+      ui.authMode='login';ui.loginName=name;ui.note='Профилът е създаден. Влез с името и паролата.';
+      save();render();return;
+    }
+    const user=db.users.find(u=>u.name.trim().toLocaleLowerCase()===normalizedName&&u.passwordSalt&&u.passwordHash);
+    if(!user){ui.note='Невалидно име или парола.';render();return}
+    try{
+      const credentials=await hashPassword(password,user.passwordSalt);
+      if(credentials.hash!==user.passwordHash){ui.note='Невалидно име или парола.';render();return}
+    }catch(error){
+      ui.note='Браузърът не може да потвърди паролата. Отвори сайта през localhost или HTTPS и опитай отново.';
+      render();return;
+    }
+    sessionId=user.id;db.me=user.id;localStorage.setItem(SESSION,sessionId);
+    ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login',loginName:''};
+    save();render();return;
+  }
+  const x=e.target.dataset.x,m=me();
   if(f==='new'){db.t.unshift({id:nid('t'),name:d.name,game:d.game,format:d.format,max:+d.max,prize:d.prize,desc:d.desc,rules:d.rules,owner:m.id,approval:!!d.approval,players:[]});
     ui={tab:'tour',tid:null,sid:null,note:'Турнирът е създаден.'};ui.tid=db.t[0].id}
   if(f==='edit'){const t=tById(x);t.desc=d.desc;t.rules=d.rules;ui.note='Промените са запазени.'}
