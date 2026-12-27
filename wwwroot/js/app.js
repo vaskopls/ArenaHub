@@ -60,18 +60,28 @@ function vAuth(){
     ?`<h2 id="auth-title">Влез в ArenaHub</h2><p class="mu">Въведи името и паролата на профила си.</p>
       <form data-f="login"><label for="auth-name">Име</label><input id="auth-name" name="name" maxlength="40" autocomplete="username" value="${esc(ui.loginName)}" required>
       <label for="auth-password">Парола</label><input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
-      <button class="btn">Вход</button></form>`
-    :`<h2 id="auth-title">Създай профил</h2><p class="mu">Регистрирай име и парола, след което влез в профила.</p>
+      <button class="btn">Вход</button></form><p><button type="button" class="btn g s" data-a="authmode" data-x="reset">Забравена парола?</button></p>`
+    :ui.authMode==='signup'
+    ?`<h2 id="auth-title">Създай профил</h2><p class="mu">Регистрирай име и парола, след което влез в профила.</p>
       <form data-f="signup"><label for="auth-name">Име</label><input id="auth-name" name="name" maxlength="40" autocomplete="username" required>
       <label for="auth-password">Парола (поне 8 знака)</label><input id="auth-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      <label for="recovery-question">Въпрос за възстановяване</label><input id="recovery-question" name="question" maxlength="120" placeholder="Напр. Коя е любимата ти храна?" required>
+      <label for="recovery-answer">Отговор за възстановяване</label><input id="recovery-answer" name="answer" maxlength="128" autocomplete="off" required>
       <label for="auth-role">Роля</label><select id="auth-role" name="role" required>${SIGNUP_ROLES.map(r=>`<option value="${r}">${ROLE[r]}</option>`).join('')}</select>
-      <button class="btn">Създай профил</button></form>`;
+      <button class="btn">Създай профил</button></form>`
+    :`<h2 id="auth-title">Възстанови паролата</h2><p class="mu">Потвърди отговора на въпроса за профила и избери нова парола.</p>
+      <form data-f="reset-password"><label for="reset-name">Име на профила</label><input id="reset-name" name="name" maxlength="40" autocomplete="username" required>
+      <p id="reset-question" class="mu" aria-live="polite">Въведи име, за да видиш въпроса си.</p>
+      <label for="reset-answer">Отговор</label><input id="reset-answer" name="answer" maxlength="128" autocomplete="off" required>
+      <label for="reset-password">Нова парола (поне 8 знака)</label><input id="reset-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      <label for="reset-confirm">Повтори новата парола</label><input id="reset-confirm" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      <button class="btn">Запази новата парола</button></form><p><button type="button" class="btn g s" data-a="authmode" data-x="login">← Към вход</button></p>`;
   return `<section class="auth-layout"><div class="auth-intro"><span class="auth-mark">ArenaHub · Турнири и общност</span>
     <h1>Играй. Състезавай се. Побеждавай.</h1><p class="mu">Намери турнири, следи мачове и бъди част от гейминг общността.</p></div>
     <div class="card auth-card"><div class="auth-tabs" role="tablist" aria-label="Избор на достъп">
     <button type="button" role="tab" aria-selected="${ui.authMode==='login'}" class="${ui.authMode==='login'?'on':''}" data-a="authmode" data-x="login">Вход</button>
     <button type="button" role="tab" aria-selected="${ui.authMode==='signup'}" class="${ui.authMode==='signup'?'on':''}" data-a="authmode" data-x="signup">Регистрация</button></div>
-    ${form}<p class="auth-disclaimer">Демонстрационен режим: профилите и хешираните пароли се пазят само в този браузър. Няма сървърна автентикация; не използвай парола, която ползваш другаде.</p></div></section>`;
+    ${form}<p class="auth-disclaimer">Демонстрационен режим: профилите, хешираните пароли и отговори се пазят само в този браузър. Въпросите за възстановяване могат да се отгатнат; не използвай важна или повтаряна парола/дума. Няма сървърна автентикация.</p></div></section>`;
 }
 
 function vTour(){
@@ -235,7 +245,7 @@ function anim(){
 const tById=id=>db.t.find(t=>t.id===id);
 const A={
  tab:x=>{ui.tab=x;ui.tid=null;ui.sid=null},
- authmode:x=>{ui.authMode=x;ui.note='';if(x==='signup')ui.loginName=''},
+ authmode:x=>{ui.authMode=x;ui.note='';if(x!=='login')ui.loginName=''},
  logout:()=>{sessionId=null;localStorage.removeItem(SESSION);ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login'}},
  open:x=>{ui.tid=x},back:()=>{ui.tid=null},
  watch:x=>{ui.sid=x},unwatch:()=>{ui.sid=null},
@@ -270,6 +280,16 @@ document.addEventListener('change',e=>{
   const id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
   const ev=db.ev.find(x=>x.id===id),done=img=>{ev.st='submitted';ev.file=f.name;if(img)ev.img=img;ui.note='Доказателството е изпратено.';save();render()};
   if(f.type.startsWith('image/')&&f.size<300000){const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(f)}else done()});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='reset-name')return;
+  const question=$('reset-question');
+  if(!question)return;
+  const name=String(e.target.value||'').trim().toLocaleLowerCase(),
+    user=db.users.find(u=>u.name.trim().toLocaleLowerCase()===name);
+  question.textContent=user&&user.recoveryQuestion
+    ?user.recoveryQuestion
+    :'Няма намерен въпрос за този профил.';
+});
 document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();
   const d=Object.fromEntries(new FormData(e.target));
   if(f==='login'||f==='signup'){
@@ -280,12 +300,15 @@ document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)re
     if(f==='signup'){
       const role=String(d.role||'');
       if(!SIGNUP_ROLES.includes(role)){ui.note='Избери валидна роля.';render();return}
+      const question=String(d.question||'').trim(),answer=String(d.answer||'').trim();
+      if(!question||!answer){ui.note='Въведи въпрос и отговор за възстановяване.';render();return}
       if(db.users.some(u=>u.name.trim().toLocaleLowerCase()===normalizedName)){
         ui.note='Това име вече е заето.';render();return;
       }
       try{
-        const credentials=await hashPassword(password);
-        db.users.push({id:nid('u'),name,role,passwordSalt:credentials.salt,passwordHash:credentials.hash});
+        const credentials=await hashPassword(password),recovery=await hashPassword(answer.toLocaleLowerCase());
+        db.users.push({id:nid('u'),name,role,passwordSalt:credentials.salt,passwordHash:credentials.hash,
+          recoveryQuestion:question,recoverySalt:recovery.salt,recoveryHash:recovery.hash});
       }catch(error){
         ui.note='Браузърът не може да обработи паролата. Отвори сайта през localhost или HTTPS и опитай отново.';
         render();return;
@@ -304,6 +327,28 @@ document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)re
     }
     sessionId=user.id;db.me=user.id;localStorage.setItem(SESSION,sessionId);
     ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login',loginName:''};
+    save();render();return;
+  }
+  if(f==='reset-password'){
+    const name=String(d.name||'').trim(),answer=String(d.answer||'').trim().toLocaleLowerCase(),
+      password=String(d.password||''),confirmation=String(d.confirmPassword||''),
+      user=db.users.find(u=>u.name.trim().toLocaleLowerCase()===name.toLocaleLowerCase());
+    if(password.length<8||password.length>128){ui.note='Новата парола трябва да е между 8 и 128 знака.';render();return}
+    if(password!==confirmation){ui.note='Паролите не съвпадат.';render();return}
+    if(!user||!user.recoveryQuestion||!user.recoverySalt||!user.recoveryHash){
+      ui.note='За този профил няма настроен въпрос за възстановяване. Създай нов профил.';
+      render();return;
+    }
+    try{
+      const recovery=await hashPassword(answer,user.recoverySalt);
+      if(recovery.hash!==user.recoveryHash){ui.note='Невалиден отговор.';render();return}
+      const credentials=await hashPassword(password);
+      user.passwordSalt=credentials.salt;user.passwordHash=credentials.hash;
+    }catch(error){
+      ui.note='Браузърът не може да обработи възстановяването. Отвори сайта през localhost или HTTPS и опитай отново.';
+      render();return;
+    }
+    ui.authMode='login';ui.loginName=name;ui.note='Паролата е сменена. Влез с новата парола.';
     save();render();return;
   }
   const x=e.target.dataset.x,m=me();
