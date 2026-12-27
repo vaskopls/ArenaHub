@@ -1,7 +1,7 @@
 const K='arenahub-v1',SESSION='arenahub-session-v2',GAMES=['CS2','League of Legends','Valorant','Dota 2','Rocket League','FC 26'],
 FORMATS=['Единични елиминации','Двойни елиминации','Всеки срещу всеки','Групи + плейофи'],
-ROLE={org:'Организатор',player:'Участник',admin:'Администратор',viewer:'Зрител'},
-SIGNUP_ROLES=['org','player','viewer'],
+ROLE={org:'Организатор',player:'Участник',admin:'Администратор',viewer:'Зрител',moderator:'Модератор'},
+SIGNUP_ROLES=['org','player','viewer','moderator'],
 STREAMS=[{id:'s1',t:'CS2 Зимна купа – четвъртфинал',by:'Мария',v:128,h:200},{id:'s2',t:'Коментар на живо: Valorant лига',by:'Петър',v:64,h:310},{id:'s3',t:'Тренировъчен мач – Rocket League',by:'Мария',v:23,h:150}];
 const seed=()=>({me:'u1',users:[
 {id:'u1',name:'Иван',role:'org'},{id:'u2',name:'Петър',role:'player'},{id:'u3',name:'Мария',role:'player'},
