@@ -205,6 +205,22 @@ function vStreams(){
   <p class="mu">${esc(s.by)} · ${s.v} гледащи</p><button class="btn s" data-a="watch" data-x="${s.id}">Гледай</button></div>`).join('')}</div>
   <p class="mu sec">Стриймовете са демонстрационни; за истинско видео е нужен стрийминг сървър.</p>`;
 }
+
+window.addEventListener('storage',e=>{
+  if(e.key!==K||!e.newValue)return;
+  try{
+    const updated=JSON.parse(e.newValue);
+    if(!updated||!Array.isArray(updated.users)||!Array.isArray(updated.t))return;
+    db=updated;
+    db.suspicions=db.suspicions||[];
+    if(!sessionId||!db.users.some(u=>u.id===sessionId))return;
+    db.me=sessionId;
+    render();
+  }catch(error){
+    console.error('Could not sync ArenaHub data from another tab.',error);
+  }
+});
+
 function anim(){
   const c=$('cv');if(!c){raf=0;return}
   const x=c.getContext('2d'),t=performance.now()/1000,h=(STREAMS.findIndex(s=>s.id===ui.sid)+1)*70;
