@@ -10,6 +10,7 @@ t:[{id:'t1',name:'Зимна купа CS2',game:'CS2',max:8,format:FORMATS[0],pr
 reports:[],ev:[],chat:{}});
 let db;try{db=JSON.parse(localStorage.getItem(K))}catch(e){}
 db=db||seed();
+db.suspicions=db.suspicions||[];
 let sessionId=localStorage.getItem(SESSION);
 if(!db.users.some(u=>u.id===sessionId)){sessionId=null;localStorage.removeItem(SESSION)}
 if(sessionId)db.me=sessionId;
@@ -31,6 +32,7 @@ let ui={tab:'tour',tid:null,sid:null,note:'',authMode:'login',loginName:''},shar
 const tabsFor=r=>[['tour','Турнири'],['streams','Стриймове'],
  ...(r==='org'?[['new','Нов турнир'],['reports','Доклади']]:[]),
  ...(r==='player'?[['evid','Моите доказателства']]:[]),
+ ...(r==='moderator'?[['suspicions','Сигнали за играчи']]:[]),
  ...(r==='admin'?[['mod','Модерация']]:[])];
 
 function render(){
@@ -46,7 +48,7 @@ function render(){
   $('account').innerHTML=`<span class="mu">${esc(m.name)} · ${ROLE[m.role]}</span><button class="btn g s" data-a="logout">Изход</button>`;
   if(!tabsFor(m.role).some(t=>t[0]===ui.tab))ui.tab='tour';
   $('nav').innerHTML=tabsFor(m.role).map(([k,l])=>`<button data-a="tab" data-x="${k}" class="${ui.tab===k&&!ui.tid?'on':''}">${l}</button>`).join('');
-  const v={tour:vTour,streams:vStreams,new:vNew,reports:vReports,evid:vEvid,mod:vMod}[ui.tab]();
+  const v={tour:vTour,streams:vStreams,new:vNew,reports:vReports,evid:vEvid,mod:vMod,suspicions:vSuspicions}[ui.tab]();
   $('app').innerHTML=(ui.note?`<div class="msg" role="status">${esc(ui.note)}</div>`:'')+v;
   ui.note='';
   const sv=$('sv');if(sv&&shareStream)sv.srcObject=shareStream;
@@ -139,6 +141,37 @@ function vReports(){
   :'<div class="card">Няма доклади за твоите турнири.</div>');
 }
 
+function suspicionPlayers(tournamentId){
+  const tournament=db.t.find(t=>t.id===tournamentId);
+  if(!tournament||!tournament.players.length)return '<option value="" disabled selected>Няма записани играчи</option>';
+  return '<option value="" disabled selected>Избери играч</option>'+tournament.players.map(p=>
+    `<option value="${esc(p.uid)}">${esc(un(p.uid))}</option>`).join('');
+}
+
+function vSuspicions(){
+  const rows=db.suspicions.map(r=>`<tr><td>${esc((db.t.find(t=>t.id===r.tid)||{name:'Турнир'}).name)}</td>
+    <td>${esc(un(r.uid))}</td><td>${esc(r.reason)}</td><td>${esc(un(r.by))}</td></tr>`).join('');
+  return `<h1>Сигнали за играчи</h1>
+    <p class="mu">Изпрати сигнал за играч, регистриран в избрания турнир. Сигналът записва описание за преглед, без автоматично да наказва играча.</p>
+    ${db.t.length?`<form class="card" data-f="suspicion">
+      <label for="suspicion-tournament">Турнир</label>
+      <select id="suspicion-tournament" name="tid" required>
+        <option value="" disabled selected>Избери турнир</option>
+        ${db.t.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+      </select>
+      <label for="suspicion-player">Играч</label>
+      <select id="suspicion-player" name="uid" required>
+        <option value="" disabled selected>Първо избери турнир</option>
+      </select>
+      <label for="suspicion-reason">Описание на подозрението</label>
+      <textarea id="suspicion-reason" name="reason" rows="4" maxlength="1000" required></textarea>
+      <p><button class="btn">Изпрати сигнал</button></p>
+    </form>`:'<div class="card">Няма турнири, за които да се подаде сигнал.</div>'}
+    <div class="sec"><h2>Подадени сигнали</h2>${rows?
+      `<div class="card"><table><tr><th>Турнир</th><th>Играч</th><th>Описание</th><th>Подал</th></tr>${rows}</table></div>`:
+      '<div class="card">Все още няма подадени сигнали.</div>'}</div>`;
+}
+
 function vEvid(){
   const mine=db.ev.filter(e=>e.uid===db.me);
   return `<h1>Доказателства</h1><p class="mu">Организаторът може да поиска проверка при съмнение. Тук качваш снимка/видео или споделяш екрана си.</p>`+
@@ -212,7 +245,13 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;
   Promise.resolve(A[b.dataset.a](b.dataset.x,b.dataset.y)).then(()=>{save();render()})});
-document.addEventListener('change',e=>{const id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
+document.addEventListener('change',e=>{
+  if(e.target.id==='suspicion-tournament'){
+    const players=$('suspicion-player');
+    if(players)players.innerHTML=suspicionPlayers(e.target.value);
+    return;
+  }
+  const id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
   const ev=db.ev.find(x=>x.id===id),done=img=>{ev.st='submitted';ev.file=f.name;if(img)ev.img=img;ui.note='Доказателството е изпратено.';save();render()};
   if(f.type.startsWith('image/')&&f.size<300000){const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(f)}else done()});
 document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();
@@ -256,6 +295,14 @@ document.addEventListener('submit',async e=>{const f=e.target.dataset.f;if(!f)re
     ui={tab:'tour',tid:null,sid:null,note:'Турнирът е създаден.'};ui.tid=db.t[0].id}
   if(f==='edit'){const t=tById(x);t.desc=d.desc;t.rules=d.rules;ui.note='Промените са запазени.'}
   if(f==='report'){db.reports.push({id:nid('r'),tid:x,uid:d.uid,reason:d.reason,by:m.id,st:'new'});ui.note='Докладът е изпратен до организатора.'}
+  if(f==='suspicion'){
+    if(m.role!=='moderator'){ui.note='Само модератор може да подава сигнали.';render();return}
+    const tournament=db.t.find(t=>t.id===d.tid),player=tournament&&tournament.players.find(p=>p.uid===d.uid),
+      reason=String(d.reason||'').trim();
+    if(!player||!reason){ui.note='Избери турнир и записан играч и въведи описание.';render();return}
+    db.suspicions.unshift({id:nid('s'),tid:tournament.id,uid:player.uid,reason,by:m.id});
+    ui.note='Сигналът е записан.';
+  }
   if(f==='chat'){if(m.banned)ui.note='Блокиран профил не може да пише в чата.';else(db.chat[x]=db.chat[x]||[]).push({u:m.id,m:d.m})}
   save();render();const c=$('chat');if(c)c.scrollTop=c.scrollHeight});
 render();
